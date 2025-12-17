@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <title>Buscaminas Ignacio</title>
+    <style>
+        /* ESTO ES CSS BÁSICO SOLO PARA QUE NO SE VEA HORRIBLE */
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        #controls {
+            margin-bottom: 20px;
+        }
+
+        #board {
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .row {
+            display: flex;
+        }
+
+        .cell {
+            width: 30px;
+            height: 30px;
+            border: 1px solid #999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 16px;
+            user-select: none;
+        }
+
+        .cell.hidden {
+            background-color: #ddd;
+        }
+
+        .cell.revealed {
+            background-color: #eee;
+        }
+
+        .cell.mine {
+            background-color: #f88;
+        }
+
+        .cell.flag {
+            background-color: #ffd700;
+        }
+
+        #estado {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>Buscaminas (Backend propio + Frontend mínimo)</h1>
+
+    <div id="controls">
+        Filas: <input type="number" id="filas" value="9" min="2" max="30" />
+        Columnas: <input type="number" id="columnas" value="9" min="2" max="30" />
+        Minas: <input type="number" id="minas" value="10" min="1" />
+        <button id="btn-crear">Crear partida</button>
+    </div>
+
+    <div id="estado"></div>
+    <div id="board"></div>
+
+    <script>
+        // URL base de tu API (backend)
+        const API_BASE = "http://127.0.0.1:8000";
+
+        // ID de la partida actual
+        let currentGameId = null;
+
+        // Cuando la página termina de cargar, conectamos el botón "Crear partida"
+        window.addEventListener("DOMContentLoaded", () => {
+            const btnCrear = document.getElementById("btn-crear");
+            btnCrear.addEventListener("click", crearPartida);
+        });
+
+        async function crearPartida() {
+            const filas = parseInt(document.getElementById("filas").value, 10);
+            const columnas = parseInt(document.getElementById("columnas").value, 10);
+            const minas = parseInt(document.getElementById("minas").value, 10);
+
+            const response = await fetch(`${API_BASE}/games`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    filas: filas,
+                    columnas: columnas,
+                    minas: minas,
+                }),
+            });
+
+            if (!response.ok) {
+                alert("Error al crear partida");
+                return;
+            }
+
+            const data = await response.json();
+            currentGameId = data.id;
+            renderGame(data);
+        }
+
+        function renderGame(data) {
+            // data es lo que devuelve game.to_dict():
+            // { id, filas, columnas, estado, tablero }
+
+            const estadoDiv = document.getElementById("estado");
+            estadoDiv.textContent = `Estado: ${data.estado} (Partida #${data.id})`;
+
+            const boardDiv = document.getElementById("board");
+            boardDiv.innerHTML = ""; // limpiamos contenido anterior
+
+            const tablero = data.tablero;
+
+            for (let r = 0; r < tablero.length; r++) {
+                const rowDiv = document.createElement("div");
+                rowDiv.classList.add("row");
+
+                for (let c = 0; c < tablero[r].length; c++) {
+                    const cellDiv = document.createElement("div");
+                    cellDiv.classList.add("cell");
+
+                    const symbol = tablero[r][c];
+
+                    // Aplicamos clases y texto según el símbolo
+                    if (symbol === "e") {
+                        cellDiv.classList.add("hidden");
+                        cellDiv.textContent = "";
+                    } else if (symbol === "b") {
+                        cellDiv.classList.add("hidden", "flag");
+                        cellDiv.textContent = "⚑";
+                    } else if (symbol === "m") {
+                        cellDiv.classList.add("revealed", "mine");
+                        cellDiv.textContent = "💣";
+                    } else {
+                        // "0" a "8"
+                        cellDiv.classList.add("revealed");
+                        cellDiv.textContent = symbol === "0" ? "" : symbol;
+                    }
+
+                    // Click izquierdo -> revelar
+                    cellDiv.addEventListener("click", () => {
+                        if (currentGameId !== null) {
+                            revelarCelda(r, c);
+                        }
+                    });
+
+                    // Click derecho -> bandera (evitamos menú contextual)
+                    cellDiv.addEventListener("contextmenu", (event) => {
+                        event.preventDefault();
+                        if (currentGameId !== null) {
+                            alternarBandera(r, c);
+                        }
+                    });
+
+                    rowDiv.appendChild(cellDiv);
+                }
+
+                boardDiv.appendChild(rowDiv);
+            }
+        }
+
+        async function revelarCelda(row, col) {
+            const response = await fetch(`${API_BASE}/games/${currentGameId}/reveal`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ row, col }),
+            });
+
+            if (!response.ok) {
+                alert("Error al revelar celda");
+                return;
+            }
+
+            const data = await response.json();
+            renderGame(data);
+        }
+
+        async function alternarBandera(row, col) {
+            const response = await fetch(`${API_BASE}/games/${currentGameId}/flag`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ row, col }),
+            });
+
+            if (!response.ok) {
+                alert("Error al colocar/quitar bandera");
+                return;
+            }
+
+            const data = await response.json();
+            renderGame(data);
+        }
+    </script>
+</body>
+</html>
