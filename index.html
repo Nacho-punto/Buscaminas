@@ -4,19 +4,87 @@
     <meta charset="UTF-8" />
     <title>Buscaminas Ignacio</title>
     <style>
-        /* ESTO ES CSS BÁSICO SOLO PARA QUE NO SE VEA HORRIBLE */
+        /* ---------- ESTILOS GENERALES DE LA PÁGINA ---------- */
         body {
             font-family: Arial, sans-serif;
-            margin: 20px;
+            margin: 0;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
         }
 
+        .container {
+            margin-top: 30px;
+            background-color: #222831;
+            padding: 20px 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            min-width: 350px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 15px;
+        }
+
+        /* ---------- BARRA DE CONTROLES (inputs + botones) ---------- */
         #controls {
-            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 10px;
         }
 
+        #controls input {
+            width: 60px;
+            padding: 3px 5px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background-color: #393e46;
+            color: #f5f5f5;
+        }
+
+        #controls button {
+            padding: 5px 10px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            background-color: #00adb5;
+            color: #222831;
+            font-weight: bold;
+        }
+
+        #controls button:hover {
+            opacity: 0.9;
+        }
+
+        /* Línea con info de minas y timer */
+        #info-line {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        #estado {
+            margin-top: 5px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        /* ---------- TABLERO ---------- */
         #board {
             display: inline-block;
-            margin-top: 10px;
+            margin-top: 15px;
+            background-color: #393e46;
+            padding: 5px;
+            border-radius: 6px;
         }
 
         .row {
@@ -24,187 +92,382 @@
         }
 
         .cell {
-            width: 30px;
-            height: 30px;
-            border: 1px solid #999;
+            width: 28px;
+            height: 28px;
+            border: 1px solid #222831;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
             font-size: 16px;
             user-select: none;
+            font-weight: bold;
         }
 
         .cell.hidden {
-            background-color: #ddd;
+            background-color: #30475e;
+        }
+
+        .cell.hidden:hover {
+            background-color: #3b5874;
         }
 
         .cell.revealed {
-            background-color: #eee;
+            background-color: #eeeeee;
+            color: #222831;
         }
 
         .cell.mine {
-            background-color: #f88;
+            background-color: #ff4b5c;
         }
 
         .cell.flag {
-            background-color: #ffd700;
+            background-color: #f8b500;
+            color: #222831;
         }
 
-        #estado {
-            margin-top: 10px;
-            font-weight: bold;
+        /* Colores para números (opcional, estilo clásico) */
+        .n1 { color: #1976d2; }
+        .n2 { color: #388e3c; }
+        .n3 { color: #d32f2f; }
+        .n4 { color: #7b1fa2; }
+        .n5 { color: #f57c00; }
+        .n6 { color: #0097a7; }
+        .n7 { color: #455a64; }
+        .n8 { color: #263238; }
+
+        /* ---------- RANKING ---------- */
+        #ranking {
+            margin-top: 20px;
+            font-size: 14px;
+        }
+
+        #ranking h2 {
+            margin-bottom: 5px;
+            font-size: 16px;
+            text-align: center;
+        }
+
+        #ranking ol {
+            padding-left: 20px;
         }
     </style>
 </head>
 <body>
-    <h1>Buscaminas (Backend propio + Frontend mínimo)</h1>
+<div class="container">
+    <h1>Buscaminas</h1>
 
+    <!-- Controles para crear/reiniciar partida -->
     <div id="controls">
         Filas: <input type="number" id="filas" value="9" min="2" max="30" />
         Columnas: <input type="number" id="columnas" value="9" min="2" max="30" />
         Minas: <input type="number" id="minas" value="10" min="1" />
         <button id="btn-crear">Crear partida</button>
+        <button id="btn-reiniciar">Reiniciar partida</button>
     </div>
 
-    <div id="estado"></div>
+    <!-- Línea con contador de minas/banderas y timer -->
+    <div id="info-line">
+        <div id="info-minas">Minas totales: 0 | Banderas colocadas: 0 | Restantes: 0</div>
+        <div id="timer">Tiempo: 0 s</div>
+    </div>
+
+    <!-- Texto de estado general de la partida -->
+    <div id="estado">Sin partida aún</div>
+
+    <!-- Contenedor donde se dibuja el tablero -->
     <div id="board"></div>
 
-    <script>
-        // URL base de tu API (backend)
-        const API_BASE = "http://127.0.0.1:8000";
+    <!-- Ranking de mejores tiempos -->
+    <div id="ranking"></div>
+</div>
 
-        // ID de la partida actual
-        let currentGameId = null;
+<script>
+    // URL base de la API (backend FastAPI)
+    const API_BASE = "http://127.0.0.1:8000";
 
-        // Cuando la página termina de cargar, conectamos el botón "Crear partida"
-        window.addEventListener("DOMContentLoaded", () => {
-            const btnCrear = document.getElementById("btn-crear");
-            btnCrear.addEventListener("click", crearPartida);
+    // ID de la partida actual
+    let currentGameId = null;
+    // Última configuración usada (para botón "Reiniciar")
+    let lastConfig = null;
+
+    function stopTimer() {
+        if (timerInterval !== null) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+
+    function startTimerFromBackendSeconds(seconds) {
+        // Base inicial desde backend
+        timerBaseSeconds = seconds || 0;
+        timerBaseClientMs = Date.now();
+
+        // Si ya había un intervalo andando, lo frenamos
+        stopTimer();
+
+        // Actualizamos el texto cada 500ms (medio segundo)
+        timerInterval = setInterval(() => {
+            const nowMs = Date.now();
+            const elapsedClient = Math.floor((nowMs - timerBaseClientMs) / 1000);
+            const totalSeconds = timerBaseSeconds + elapsedClient;
+
+            const timerDiv = document.getElementById("timer");
+            timerDiv.textContent = `Tiempo: ${totalSeconds} s`;
+        }, 500);
+    }
+
+    // Timer en el frontend (para tiempo real)
+    let timerInterval = null;      // id del setInterval
+    let timerBaseSeconds = 0;      // segundos que ya llevaba la partida (según backend)
+    let timerBaseClientMs = 0;     // timestamp en ms cuando sincronizamos con backend
+
+    // Cuando el DOM está listo, enganchamos los botones y cargamos ranking
+    window.addEventListener("DOMContentLoaded", () => {
+        const btnCrear = document.getElementById("btn-crear");
+        const btnReiniciar = document.getElementById("btn-reiniciar");
+
+        btnCrear.addEventListener("click", crearPartida);
+        btnReiniciar.addEventListener("click", reiniciarPartida);
+
+        // Cargar ranking inicial (por si ya había victorias registradas)
+        actualizarRanking();
+    });
+
+    // ---------- Crear y reiniciar partida ----------
+
+    async function crearPartida() {
+        const filas = parseInt(document.getElementById("filas").value, 10);
+        const columnas = parseInt(document.getElementById("columnas").value, 10);
+        const minas = parseInt(document.getElementById("minas").value, 10);
+
+        // Guardamos esta config para poder "reiniciar" con lo mismo
+        lastConfig = { filas, columnas, minas };
+
+        const response = await fetch(`${API_BASE}/games`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(lastConfig),
         });
 
-        async function crearPartida() {
-            const filas = parseInt(document.getElementById("filas").value, 10);
-            const columnas = parseInt(document.getElementById("columnas").value, 10);
-            const minas = parseInt(document.getElementById("minas").value, 10);
-
-            const response = await fetch(`${API_BASE}/games`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    filas: filas,
-                    columnas: columnas,
-                    minas: minas,
-                }),
-            });
-
-            if (!response.ok) {
-                alert("Error al crear partida");
-                return;
-            }
-
-            const data = await response.json();
-            currentGameId = data.id;
-            renderGame(data);
+        if (!response.ok) {
+            alert("Error al crear partida");
+            return;
         }
 
-        function renderGame(data) {
-            // data es lo que devuelve game.to_dict():
-            // { id, filas, columnas, estado, tablero }
+        const data = await response.json();
+        currentGameId = data.id;
+        renderGame(data);
+    }
 
-            const estadoDiv = document.getElementById("estado");
-            estadoDiv.textContent = `Estado: ${data.estado} (Partida #${data.id})`;
+    async function reiniciarPartida() {
+        if (!lastConfig) {
+            alert("Todavía no hay partida para reiniciar.");
+            return;
+        }
 
-            const boardDiv = document.getElementById("board");
-            boardDiv.innerHTML = ""; // limpiamos contenido anterior
+        const response = await fetch(`${API_BASE}/games`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(lastConfig),
+        });
 
-            const tablero = data.tablero;
+        if (!response.ok) {
+            alert("Error al reiniciar partida");
+            return;
+        }
 
-            for (let r = 0; r < tablero.length; r++) {
-                const rowDiv = document.createElement("div");
-                rowDiv.classList.add("row");
+        const data = await response.json();
+        currentGameId = data.id;
+        renderGame(data);
+    }
 
-                for (let c = 0; c < tablero[r].length; c++) {
-                    const cellDiv = document.createElement("div");
-                    cellDiv.classList.add("cell");
+    // ---------- Dibujar el juego en pantalla ----------
 
-                    const symbol = tablero[r][c];
+    function renderGame(data) {
+        // data viene del backend: game.to_dict()
 
-                    // Aplicamos clases y texto según el símbolo
-                    if (symbol === "e") {
-                        cellDiv.classList.add("hidden");
-                        cellDiv.textContent = "";
-                    } else if (symbol === "b") {
-                        cellDiv.classList.add("hidden", "flag");
-                        cellDiv.textContent = "⚑";
-                    } else if (symbol === "m") {
-                        cellDiv.classList.add("revealed", "mine");
-                        cellDiv.textContent = "💣";
+        const estadoDiv = document.getElementById("estado");
+
+        // Mensaje según estado
+        let mensajeEstado = `Estado: ${data.estado} (Partida #${data.id})`;
+        if (data.estado === "won") {
+            mensajeEstado = `✅ GANASTE (Partida #${data.id})`;
+        } else if (data.estado === "lost") {
+            mensajeEstado = `💥 PERDISTE (Partida #${data.id})`;
+        }
+        estadoDiv.textContent = mensajeEstado;
+
+        // Info de minas y banderas
+        const infoMinasDiv = document.getElementById("info-minas");
+        const total = data.minas_totales ?? 0;
+        const usadas = data.banderas_colocadas ?? 0;
+        const restantes = total - usadas;
+        infoMinasDiv.textContent =
+            `Minas totales: ${total} | Banderas colocadas: ${usadas} | Restantes: ${restantes}`;
+
+        // Timer (segundos que calcula el backend)
+        const timerDiv = document.getElementById("timer");
+        const segundos = data.tiempo_segundos ?? 0;
+        const empezada = data.empezada ?? false;
+        // Si la partida está en curso Y ya empezó (hubo al menos un reveal),
+        // arrancamos/actualizamos el timer en tiempo real.
+        if (data.estado === "ongoing" && empezada) {
+            startTimerFromBackendSeconds(segundos);
+        } else {
+            // Si la partida no está en curso (ganaste, perdiste) O todavía
+            // no hubo primer click, frenamos el timer y mostramos el valor fijo.
+            stopTimer();
+            timerDiv.textContent = `Tiempo: ${segundos} s`;
+        }
+
+        // Reconstruimos el tablero visual desde cero
+        const boardDiv = document.getElementById("board");
+        boardDiv.innerHTML = "";
+
+        const tablero = data.tablero;
+        const juegoTerminado = data.estado !== "ongoing";
+
+        for (let r = 0; r < tablero.length; r++) {
+            const rowDiv = document.createElement("div");
+            rowDiv.classList.add("row");
+
+            for (let c = 0; c < tablero[r].length; c++) {
+                const cellDiv = document.createElement("div");
+                cellDiv.classList.add("cell");
+
+                const symbol = tablero[r][c];
+
+                // Según el símbolo, definimos aspecto y contenido
+                if (symbol === "e") {
+                    // Celda oculta sin bandera
+                    cellDiv.classList.add("hidden");
+                    cellDiv.textContent = "";
+                } else if (symbol === "b") {
+                    // Celda oculta con bandera
+                    cellDiv.classList.add("hidden", "flag");
+                    cellDiv.textContent = "⚑";
+                } else if (symbol === "m") {
+                    // Mina revelada
+                    cellDiv.classList.add("revealed", "mine");
+                    cellDiv.textContent = "💣";
+                } else {
+                    // Número "0" a "8" ya revelado
+                    cellDiv.classList.add("revealed");
+                    if (symbol !== "0") {
+                        cellDiv.textContent = symbol;
+
+                        // Asignar clase de color según el número
+                        const n = parseInt(symbol, 10);
+                        if (n >= 1 && n <= 8) {
+                            cellDiv.classList.add(`n${n}`);
+                        }
                     } else {
-                        // "0" a "8"
-                        cellDiv.classList.add("revealed");
-                        cellDiv.textContent = symbol === "0" ? "" : symbol;
+                        // "0" -> no mostramos nada
+                        cellDiv.textContent = "";
                     }
+                }
 
-                    // Click izquierdo -> revelar
+                // Sólo agregamos handlers de click si el juego sigue
+                if (!juegoTerminado) {
+                    // Click izquierdo -> revelar celda
                     cellDiv.addEventListener("click", () => {
                         if (currentGameId !== null) {
                             revelarCelda(r, c);
                         }
                     });
 
-                    // Click derecho -> bandera (evitamos menú contextual)
+                    // Click derecho -> poner/quitar bandera
                     cellDiv.addEventListener("contextmenu", (event) => {
                         event.preventDefault();
                         if (currentGameId !== null) {
                             alternarBandera(r, c);
                         }
                     });
-
-                    rowDiv.appendChild(cellDiv);
                 }
 
-                boardDiv.appendChild(rowDiv);
+                rowDiv.appendChild(cellDiv);
             }
+
+            boardDiv.appendChild(rowDiv);
         }
 
-        async function revelarCelda(row, col) {
-            const response = await fetch(`${API_BASE}/games/${currentGameId}/reveal`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ row, col }),
-            });
+        // Después de cada jugada, actualizamos el ranking
+        // por si esta jugada fue una victoria nueva.
+        actualizarRanking();
+    }
 
-            if (!response.ok) {
-                alert("Error al revelar celda");
+    // ---------- Llamados a la API para jugadas ----------
+
+    async function revelarCelda(row, col) {
+        const response = await fetch(`${API_BASE}/games/${currentGameId}/reveal`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ row, col }),
+        });
+
+        if (!response.ok) {
+            alert("Error al revelar celda");
+            return;
+        }
+
+        const data = await response.json();
+        renderGame(data);
+    }
+
+    async function alternarBandera(row, col) {
+        const response = await fetch(`${API_BASE}/games/${currentGameId}/flag`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ row, col }),
+        });
+
+        if (!response.ok) {
+            alert("Error al colocar/quitar bandera");
+            return;
+        }
+
+        const data = await response.json();
+        renderGame(data);
+    }
+
+    // ---------- Ranking ----------
+
+    async function actualizarRanking() {
+        const rankingDiv = document.getElementById("ranking");
+
+        try {
+            const resp = await fetch(`${API_BASE}/scores`);
+            if (!resp.ok) {
+                rankingDiv.textContent = "No se pudo cargar el ranking.";
                 return;
             }
 
-            const data = await response.json();
-            renderGame(data);
-        }
-
-        async function alternarBandera(row, col) {
-            const response = await fetch(`${API_BASE}/games/${currentGameId}/flag`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ row, col }),
-            });
-
-            if (!response.ok) {
-                alert("Error al colocar/quitar bandera");
+            const scores = await resp.json();
+            if (!scores || scores.length === 0) {
+                rankingDiv.innerHTML = "<h2>Ranking</h2><p>Todavía no hay victorias registradas.</p>";
                 return;
             }
 
-            const data = await response.json();
-            renderGame(data);
+            // Construimos un pequeño HTML con la lista de mejores tiempos
+            let html = "<h2>Ranking (mejores tiempos)</h2><ol>";
+            for (const s of scores) {
+                html += `<li>${s.tiempo_segundos}s - ${s.filas}x${s.columnas}, minas: ${s.minas} (Partida #${s.id})</li>`;
+            }
+            html += "</ol>";
+            rankingDiv.innerHTML = html;
+        } catch (e) {
+            rankingDiv.textContent = "Error al cargar el ranking.";
         }
-    </script>
+    }
+</script>
 </body>
 </html>
